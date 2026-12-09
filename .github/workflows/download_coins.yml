@@ -1,0 +1,96 @@
+name: Binance Coin Data
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Choose download/pack or permanently purge the 24 coin histories
+        required: true
+        type: choice
+        options:
+          - download
+          - purge
+        default: download
+      confirm_purge:
+        description: Enter DELETE only when action is purge
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: coin-data-maintenance
+  cancel-in-progress: false
+
+jobs:
+  download:
+    if: inputs.action == 'download'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependency
+        run: python -m pip install --upgrade requests
+
+      - name: Download and compress 24 coins
+        run: python download_and_pack.py
+
+      - name: Commit compressed archives
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add coin_data/
+          if git diff --cached --quiet; then
+            echo "No archive changes to commit."
+            exit 0
+          fi
+          git commit -m "Update compressed Binance coin history"
+          git push
+
+  purge:
+    if: inputs.action == 'purge'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Require explicit confirmation
+        env:
+          CONFIRM_PURGE: ${{ inputs.confirm_purge }}
+        run: |
+          if [ "$CONFIRM_PURGE" != "DELETE" ]; then
+            echo "Purge cancelled. Set confirm_purge to exactly DELETE."
+            exit 1
+          fi
+
+      - name: Checkout complete repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Remove history of ONLY the 24 configured coin folders
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_SERVER_URL: ${{ github.server_url }}
+        run: |
+          set -euo pipefail
+          python -m pip install --user git-filter-repo
+
+          # Explicit allowlist: do not remove coin_data as a whole.
+          git filter-repo             --path coin_data/XRPUSDT/             --path coin_data/HBARUSDT/             --path coin_data/ALGOUSDT/             --path coin_data/XLMUSDT/             --path coin_data/LTCUSDT/             --path coin_data/SOLUSDT/             --path coin_data/AVAXUSDT/             --path coin_data/APTUSDT/             --path coin_data/SUIUSDT/             --path coin_data/SEIUSDT/             --path coin_data/LINKUSDT/             --path coin_data/DOTUSDT/             --path coin_data/ATOMUSDT/             --path coin_data/GRTUSDT/             --path coin_data/ARUSDT/             --path coin_data/DOGEUSDT/             --path coin_data/SHIBUSDT/             --path coin_data/PEPEUSDT/             --path coin_data/WIFUSDT/             --path coin_data/BONKUSDT/             --path coin_data/BNBUSDT/             --path coin_data/CROUSDT/             --path coin_data/BTCUSDT/             --path coin_data/PAXGUSDT/             --invert-paths --force
+
+          # Restore remote and rewrite all branches/tags with only those
+          # 24 folder histories removed. Every other repository path is retained.
+          git remote add origin "https://x-access-token:${GH_TOKEN}@${GH_SERVER_URL#https://}/${GH_REPOSITORY}.git"
+          git push --force origin --all
+          git push --force origin --tags
