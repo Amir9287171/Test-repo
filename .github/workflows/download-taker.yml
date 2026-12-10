@@ -1,0 +1,71 @@
+name: Download Binance taker data
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "نمادها با فاصله جدا شوند (خالی = هر ۵ ارز). مثال: BTCUSDT ETHUSDT"
+        required: false
+        default: ""
+      retention_days:
+        description: "تعداد روز نگهداری آرتیفکت"
+        required: false
+        default: "14"
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # ماه‌های دانلودشده بین اجراها ذخیره می‌شوند تا اجرای بعدی از ادامه شروع کند
+      - name: Restore downloaded months
+        uses: actions/cache@v4
+        with:
+          path: taker_out/months
+          key: taker-months-${{ github.run_id }}
+          restore-keys: |
+            taker-months-
+
+      - name: Self test
+        run: python download_taker.py --selftest
+
+      - name: Download and pack
+        env:
+          SYMBOLS: ${{ github.event.inputs.symbols }}
+        run: |
+          # SYMBOLS بدون نقل‌قول است تا هر نماد یک آرگومان جدا شود
+          python download_taker.py $SYMBOLS
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Binance taker data"
+            echo ""
+            if [ -d taker_out ]; then
+              echo '```'
+              ls -lh taker_out | sed 's/^/  /'
+              for f in taker_out/taker_*.csv; do
+                [ -f "$f" ] && echo "$(basename "$f"): $(($(wc -l < "$f") - 1)) rows"
+              done
+              echo '```'
+            else
+              echo "taker_out وجود ندارد (دانلود انجام نشد)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: taker-data
+          path: taker_out/taker_data.zip
+          if-no-files-found: error
+          retention-days: ${{ fromJSON(github.event.inputs.retention_days || '14') }}
