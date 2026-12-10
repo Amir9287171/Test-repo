@@ -26,8 +26,14 @@ concurrency:
 jobs:
   download:
     if: inputs.action == 'download'
+    name: download ${{ matrix.symbol }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        symbol: [XRPUSDT, HBARUSDT, ALGOUSDT, XLMUSDT, LTCUSDT, SOLUSDT, AVAXUSDT, APTUSDT, SUIUSDT, SEIUSDT, LINKUSDT, DOTUSDT, ATOMUSDT, GRTUSDT, ARUSDT, DOGEUSDT, SHIBUSDT, PEPEUSDT, WIFUSDT, BONKUSDT, BNBUSDT, CROUSDT, BTCUSDT, PAXGUSDT]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,20 +48,36 @@ jobs:
       - name: Install dependency
         run: python -m pip install --upgrade requests
 
-      - name: Download and compress 24 coins
-        run: python download_and_pack.py
+      - name: Download and compress ${{ matrix.symbol }}
+        run: python download_and_pack.py ${{ matrix.symbol }}
 
-      - name: Commit compressed archives
+      - name: Commit compressed archive
+        if: always()
+        env:
+          SYMBOL: ${{ matrix.symbol }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add coin_data/
+          rm -f "coin_data/$SYMBOL"/*.tmp
+          if find "coin_data/$SYMBOL" -type f -size +99M 2>/dev/null | grep -q .; then
+            echo "A file exceeds GitHub's 100 MB limit; refusing to commit."
+            exit 1
+          fi
+          git add -A "coin_data/$SYMBOL" 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "No archive changes to commit."
             exit 0
           fi
-          git commit -m "Update compressed Binance coin history"
-          git push
+          git commit -m "Update $SYMBOL coin history"
+          # Many matrix jobs push to the same branch: retry with rebase and jitter.
+          for i in $(seq 1 10); do
+            if git pull --rebase origin main && git push origin HEAD:main; then
+              exit 0
+            fi
+            sleep $((RANDOM % 20 + 5))
+          done
+          echo "Push failed after retries"
+          exit 1
 
   purge:
     if: inputs.action == 'purge'
