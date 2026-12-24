@@ -361,6 +361,65 @@ jobs:
           retention-days: 1
 
   # ============================================================
+  # 2.5) داده‌ی ارز مرجع (BTCUSDT) برای استراتژی‌هایی که شرط روند BTC دارند
+  #      از همان کش ارزها؛ اگر نبود یا قدیمی بود دانلود می‌شود
+  # ============================================================
+  prepare-ref:
+    needs: [plan, prepare]
+    if: ${{ !cancelled() && needs.plan.outputs.has_work == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: نصب کتابخانه‌ها
+        run: pip install pandas requests cryptography
+
+      - name: بازیابی داده‌ی BTCUSDT از کش
+        uses: actions/cache/restore@v4
+        with:
+          path: data/BTCUSDT
+          key: coin-data-BTCUSDT-v1-none
+          restore-keys: |
+            coin-data-BTCUSDT-v1-
+
+      - name: دانلود BTCUSDT (اگر در کش نیست یا قدیمی است)
+        id: ref
+        env:
+          COIN: BTCUSDT
+          WRITE_COMBINED: "no"
+          ENCRYPT_OUTPUT: "no"
+        run: |
+          LAST=$(find data/BTCUSDT -maxdepth 1 -name '*.csv' 2>/dev/null | sed -nE 's/.*_([0-9]{4}-[0-9]{2}-[0-9]{2})\.csv$/\1/p' | sort | tail -1)
+          LIMIT=$(date -u -d '45 days ago' +%F)
+          if [ -n "$LAST" ] && [[ ! "$LAST" < "$LIMIT" ]]; then
+            echo "♻️ داده‌ی BTCUSDT از کش (تا $LAST)."
+          else
+            python encrypted_data/single_coin_pipeline.py
+            echo "downloaded=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ذخیره‌ی BTCUSDT در کش
+        if: steps.ref.outputs.downloaded == 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: data/BTCUSDT
+          key: coin-data-BTCUSDT-v1-${{ github.run_id }}-ref-${{ github.run_attempt }}
+
+      - name: بارگذاری داده‌ی مرجع
+        uses: actions/upload-artifact@v4
+        with:
+          name: ref-data-BTCUSDT
+          path: data/BTCUSDT
+          retention-days: 1
+          if-no-files-found: error
+
+  # ============================================================
   # 3) ساخت ماتریس: (استراتژی، ارز، چانک) فقط برای چانک‌های ناتمام
   # ============================================================
   build-matrix:
@@ -406,7 +465,7 @@ jobs:
   # 4) بکتست (هر job = یک استراتژی × یک ارز × یک چانک)
   # ============================================================
   backtest:
-    needs: [plan, build-matrix]
+    needs: [plan, build-matrix, prepare-ref]
     if: ${{ !cancelled() && needs.build-matrix.outputs.has_chunks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -485,6 +544,23 @@ jobs:
         with:
           name: data-${{ matrix.coin }}
           path: data/${{ matrix.coin }}
+
+      - name: آیا استراتژی ارز مرجع می‌خواهد؟
+        id: needs_ref
+        if: steps.gate.outputs.run == 'true'
+        env:
+          STRATEGY: ${{ matrix.strategy }}
+        run: |
+          if grep -qE 'referenceSymbols.*BTCUSDT' "strategies/$STRATEGY" 2>/dev/null; then
+            echo "need=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: دریافت داده‌ی مرجع BTCUSDT
+        if: steps.needs_ref.outputs.need == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: ref-data-BTCUSDT
+          path: refdata
 
       - uses: actions/setup-node@v4
         if: steps.gate.outputs.run == 'true'
@@ -570,6 +646,7 @@ jobs:
           # فقط تایم‌فریم‌های خواسته‌شده‌ی این استراتژی (خالی = همه) تا منبع هدر نرود
           EXTRA=()
           if [ -n "$TFS" ]; then EXTRA+=(--timeframes-only "$TFS"); fi
+          if [ -d refdata ]; then EXTRA+=(--ref-data-dir refdata); fi
           STRATEGY_FILE="strategies/$STRATEGY"
           if [ "$REPLAY_MODE" = "yes" ]; then
             # واحد مجازی: فایل استراتژی پایه + نام واریانت از manifest؛ نتایج با نام واریانت ذخیره می‌شوند
