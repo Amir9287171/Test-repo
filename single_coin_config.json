@@ -1,0 +1,31 @@
+import json
+
+config = {
+  "strategies": [
+    "B0VolRank90+Move16+E200+BtcD200+Hold24.js@5m,15m,30m,1h,4h,24h",
+    "B0VolRank90+Move19+Hold24.js@5m,15m,30m,1h,4h,24h"
+  ],
+  "coins": [
+    "BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "SOLUSDT", "TRXUSDT",
+    "DOGEUSDT", "ADAUSDT", "SHIBUSDT", "AVAXUSDT", "DOTUSDT",
+    "LINKUSDT", "LTCUSDT", "BCHUSDT", "XLMUSDT", "ATOMUSDT",
+    "UNIUSDT", "ETCUSDT", "FILUSDT",
+    "APTUSDT", "ARBUSDT", "OPUSDT", "NEARUSDT", "ICPUSDT", "INJUSDT",
+    "SUIUSDT", "SEIUSDT", "TIAUSDT", "STXUSDT", "IMXUSDT",
+    "FETUSDT", "GRTUSDT", "ALGOUSDT", "HBARUSDT", "VETUSDT", "ARUSDT",
+    "PEPEUSDT", "WIFUSDT", "BONKUSDT", "FLOKIUSDT", "JUPUSDT", "PYTHUSDT",
+    "WLDUSDT", "ENAUSDT", "ETHFIUSDT", "EIGENUSDT", "ONDOUSDT",
+    "AAVEUSDT", "SNXUSDT", "CRVUSDT", "LDOUSDT", "COMPUSDT", "ZECUSDT",
+    "DASHUSDT", "PAXGUSDT", "ZILUSDT", "CHZUSDT", "ENJUSDT",
+    "MANAUSDT", "SANDUSDT", "AXSUSDT", "GALAUSDT", "APEUSDT", "SUSHIUSDT",
+    "YFIUSDT", "RUNEUSDT", "KSMUSDT", "CELOUSDT", "BATUSDT",
+    "QTUMUSDT", "IOTAUSDT", "NEOUSDT", "ONTUSDT", "ZRXUSDT", "ANKRUSDT",
+    "SKLUSDT", "BANDUSDT", "KAVAUSDT", "RLCUSDT",
+    "MASKUSDT", "DYDXUSDT", "GMXUSDT", "PENDLEUSDT", "JOEUSDT", "CAKEUSDT"
+  ]
+}
+
+with open("single_coin_config.json", "w", encoding="utf-8") as f:
+    json.dump(config, f, ensure_ascii=False, indent=2)
+
+print(f"✅ ذخیره شد — {len(config['coins'])} ارز × {len(config['strategies'])} استراتژی × 6 تایم‌فریم = {len(config['coins'])*len(config['strategies'])*6} job")
