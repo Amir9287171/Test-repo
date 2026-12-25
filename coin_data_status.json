@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T05:18:46Z",
+  "generated_at": "2026-12-25T08:29:07Z",
   "interval": "1m",
   "coins": {
     "AAVEUSDT": {
@@ -172,6 +172,16 @@
       "size_mb": 354.8,
       "last_updated": "2026-12-24T19:31:45Z"
     },
+    "CAKEUSDT": {
+      "status": "downloaded",
+      "first_month": "2021-02",
+      "last_month": "2026-11",
+      "months_available": 70,
+      "months_downloaded": 70,
+      "csv_files": 209,
+      "size_mb": 193.9,
+      "last_updated": "2026-12-25T06:00:24Z"
+    },
     "CELOUSDT": {
       "status": "downloaded",
       "first_month": "2021-01",
@@ -241,6 +251,16 @@
       "csv_files": 227,
       "size_mb": 213.3,
       "last_updated": "2026-12-24T20:35:17Z"
+    },
+    "DYDXUSDT": {
+      "status": "downloaded",
+      "first_month": "2021-09",
+      "last_month": "2026-11",
+      "months_available": 63,
+      "months_downloaded": 63,
+      "csv_files": 189,
+      "size_mb": 182.0,
+      "last_updated": "2026-12-25T06:01:40Z"
     },
     "EIGENUSDT": {
       "status": "downloaded",
@@ -342,6 +362,16 @@
       "size_mb": 200.2,
       "last_updated": "2026-12-25T03:18:41Z"
     },
+    "GMXUSDT": {
+      "status": "downloaded",
+      "first_month": "2022-10",
+      "last_month": "2026-11",
+      "months_available": 50,
+      "months_downloaded": 50,
+      "csv_files": 150,
+      "size_mb": 135.0,
+      "last_updated": "2026-12-25T06:01:12Z"
+    },
     "GRTUSDT": {
       "status": "downloaded",
       "first_month": "2020-12",
@@ -401,6 +431,16 @@
       "csv_files": 307,
       "size_mb": 300.0,
       "last_updated": "2026-12-25T04:44:55Z"
+    },
+    "JOEUSDT": {
+      "status": "downloaded",
+      "first_month": "2021-12",
+      "last_month": "2026-11",
+      "months_available": 60,
+      "months_downloaded": 60,
+      "csv_files": 178,
+      "size_mb": 170.9,
+      "last_updated": "2026-12-25T06:05:06Z"
     },
     "JUPUSDT": {
       "status": "downloaded",
@@ -541,6 +581,16 @@
       "csv_files": 226,
       "size_mb": 225.4,
       "last_updated": "2026-12-25T01:06:29Z"
+    },
+    "PENDLEUSDT": {
+      "status": "downloaded",
+      "first_month": "2023-07",
+      "last_month": "2026-11",
+      "months_available": 41,
+      "months_downloaded": 41,
+      "csv_files": 123,
+      "size_mb": 114.4,
+      "last_updated": "2026-12-25T06:04:05Z"
     },
     "PEPEUSDT": {
       "status": "downloaded",
