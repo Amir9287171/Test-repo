@@ -1,7 +1,17 @@
 {
-  "generated_at": "2026-12-24T23:19:09Z",
+  "generated_at": "2026-12-25T00:19:33Z",
   "interval": "1m",
   "coins": {
+    "AAVEUSDT": {
+      "status": "downloaded",
+      "first_month": "2020-10",
+      "last_month": "2026-11",
+      "months_available": 74,
+      "months_downloaded": 74,
+      "csv_files": 221,
+      "size_mb": 209.4,
+      "last_updated": "2026-12-24T23:53:21Z"
+    },
     "ADAUSDT": {
       "status": "downloaded",
       "first_month": "2018-04",
@@ -112,6 +122,16 @@
       "size_mb": 354.8,
       "last_updated": "2026-12-24T19:31:45Z"
     },
+    "CRVUSDT": {
+      "status": "downloaded",
+      "first_month": "2020-08",
+      "last_month": "2026-11",
+      "months_available": 76,
+      "months_downloaded": 76,
+      "csv_files": 227,
+      "size_mb": 217.9,
+      "last_updated": "2026-12-24T23:51:57Z"
+    },
     "DOGEUSDT": {
       "status": "downloaded",
       "first_month": "2019-07",
@@ -132,6 +152,26 @@
       "size_mb": 213.3,
       "last_updated": "2026-12-24T20:35:17Z"
     },
+    "EIGENUSDT": {
+      "status": "downloaded",
+      "first_month": "2024-10",
+      "last_month": "2026-11",
+      "months_available": 26,
+      "months_downloaded": 26,
+      "csv_files": 78,
+      "size_mb": 74.2,
+      "last_updated": "2026-12-24T23:51:24Z"
+    },
+    "ENAUSDT": {
+      "status": "downloaded",
+      "first_month": "2024-04",
+      "last_month": "2026-11",
+      "months_available": 32,
+      "months_downloaded": 32,
+      "csv_files": 96,
+      "size_mb": 95.9,
+      "last_updated": "2026-12-24T23:52:12Z"
+    },
     "ETCUSDT": {
       "status": "downloaded",
       "first_month": "2018-06",
@@ -141,6 +181,16 @@
       "csv_files": 305,
       "size_mb": 286.6,
       "last_updated": "2026-12-24T20:36:15Z"
+    },
+    "ETHFIUSDT": {
+      "status": "downloaded",
+      "first_month": "2024-03",
+      "last_month": "2026-11",
+      "months_available": 33,
+      "months_downloaded": 33,
+      "csv_files": 98,
+      "size_mb": 90.8,
+      "last_updated": "2026-12-24T23:50:50Z"
     },
     "ETHUSDT": {
       "status": "downloaded",
@@ -232,6 +282,16 @@
       "size_mb": 203.9,
       "last_updated": "2026-12-24T21:45:15Z"
     },
+    "JUPUSDT": {
+      "status": "downloaded",
+      "first_month": "2024-01",
+      "last_month": "2026-11",
+      "months_available": 35,
+      "months_downloaded": 35,
+      "csv_files": 103,
+      "size_mb": 100.3,
+      "last_updated": "2026-12-24T23:54:51Z"
+    },
     "LINKUSDT": {
       "status": "downloaded",
       "first_month": "2019-01",
@@ -261,6 +321,16 @@
       "csv_files": 221,
       "size_mb": 207.4,
       "last_updated": "2026-12-24T21:45:18Z"
+    },
+    "ONDOUSDT": {
+      "status": "downloaded",
+      "first_month": "2025-04",
+      "last_month": "2026-11",
+      "months_available": 20,
+      "months_downloaded": 20,
+      "csv_files": 59,
+      "size_mb": 58.2,
+      "last_updated": "2026-12-24T23:55:50Z"
     },
     "OPUSDT": {
       "status": "downloaded",
@@ -292,6 +362,16 @@
       "size_mb": 152.6,
       "last_updated": "2026-12-24T22:53:57Z"
     },
+    "PYTHUSDT": {
+      "status": "downloaded",
+      "first_month": "2024-02",
+      "last_month": "2026-11",
+      "months_available": 34,
+      "months_downloaded": 34,
+      "csv_files": 102,
+      "size_mb": 101.1,
+      "last_updated": "2026-12-24T23:55:17Z"
+    },
     "SEIUSDT": {
       "status": "downloaded",
       "first_month": "2023-08",
@@ -311,6 +391,16 @@
       "csv_files": 201,
       "size_mb": 240.2,
       "last_updated": "2026-12-24T19:39:57Z"
+    },
+    "SNXUSDT": {
+      "status": "downloaded",
+      "first_month": "2020-07",
+      "last_month": "2026-11",
+      "months_available": 77,
+      "months_downloaded": 77,
+      "csv_files": 231,
+      "size_mb": 213.1,
+      "last_updated": "2026-12-25T00:01:46Z"
     },
     "SOLUSDT": {
       "status": "downloaded",
@@ -391,6 +481,16 @@
       "csv_files": 99,
       "size_mb": 94.6,
       "last_updated": "2026-12-24T22:53:34Z"
+    },
+    "WLDUSDT": {
+      "status": "downloaded",
+      "first_month": "2023-07",
+      "last_month": "2026-11",
+      "months_available": 41,
+      "months_downloaded": 41,
+      "csv_files": 121,
+      "size_mb": 114.7,
+      "last_updated": "2026-12-24T23:59:02Z"
     },
     "XLMUSDT": {
       "status": "downloaded",
