@@ -619,7 +619,10 @@ jobs:
 
       - name: ساختن پوشه‌های results و logs
         if: steps.gate.outputs.run == 'true'
-        run: mkdir -p results logs
+        run: |
+          # نتایج قدیمی (از چک‌اوت مخزن یا src.enc) نباید وارد artifact این چانک شوند
+          rm -rf results encrypted_data/src/results
+          mkdir -p results logs
 
       - name: اجرای بکتست
         if: steps.gate.outputs.run == 'true'
@@ -770,6 +773,8 @@ jobs:
       verified: ${{ steps.verify.outputs.verified_count }}
       done_count: ${{ steps.upload.outputs.n_done }}
       nodata_count: ${{ steps.upload.outputs.n_nodata }}
+      blocked_errors: ${{ steps.block_errors.outputs.n_blocked }}
+      blocked_missing: ${{ steps.block_missing.outputs.n_blocked }}
     steps:
       - name: دانلود plan
         uses: actions/download-artifact@v4
@@ -787,6 +792,7 @@ jobs:
         continue-on-error: true
 
       - name: دانلود artifact نتایج همه‌ی چانک‌ها
+        id: dl_chunks
         uses: actions/download-artifact@v4
         with:
           pattern: chunk-output-*
@@ -875,6 +881,7 @@ jobs:
       # 🚫 هر (استراتژی، ارز) خطادار فقط یک بار در blocked_single_coin.txt نوشته می‌شود و دیگر بکتست نمی‌گیرد
       # تا وقتی که خودت آن خط را پاک کنی. این‌جا عمداً قبل از راستی‌آزمایی است (چانک شکست‌خورده چیزی برای تأیید ندارد).
       - name: ثبت مسدودی‌ها در مخزن اصلی (blocked_single_coin.txt)
+        id: block_errors
         run: |
           set -e
           BF="blocked_single_coin.txt"
@@ -900,6 +907,7 @@ jobs:
             ADDED=$((ADDED+1))
             echo "🚫 $MODE | $BASE | $COIN به $BF اضافه شد."
           done
+          echo "n_blocked=$ADDED" >> "$GITHUB_OUTPUT"
           if [ "$ADDED" -eq 0 ]; then echo "ℹ️ مسدودی جدیدی نبود."; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "actions@github.com"
@@ -915,7 +923,44 @@ jobs:
 
       - name: راستی‌آزمایی هر چانک
         id: verify
-        run: RUN_ID="${{ github.run_id }}" python3 .github/scripts/single_coin_tools.py verify
+        run: |
+          set -o pipefail
+          RUN_ID="${{ github.run_id }}" python3 .github/scripts/single_coin_tools.py verify | tee /tmp/verify.log
+
+      # چانک با خروجی ناقص → همان (استراتژی، ارز) مسدود می‌شود تا بقیه ادامه پیدا کنند.
+      # دو محافظ: دانلود artifactها کامل بوده و حداقل یک چانک دیگر تأیید شده باشد؛
+      # وگرنه خطا سراسری است و نباید همه‌ی ارزها مسدود شوند.
+      - name: مسدود کردن چانک‌های با خروجی ناقص
+        id: block_missing
+        if: steps.dl_chunks.outcome == 'success' && steps.verify.outputs.verified_count != '0'
+        run: |
+          set -e
+          BF="blocked_single_coin.txt"
+          MODE=normal; [ "$REPLAY_MODE" = "yes" ] && MODE=replay
+          ADDED=0
+          while IFS='|' read -r COIN KEY; do
+            [ -n "$COIN" ] || continue
+            BASE="$KEY"; [ "$MODE" = "replay" ] && BASE="${KEY%__*}"
+            if [ -f "$BF" ] && sed 's/#.*//' "$BF" | tr -d '\r' | awk -v m="$MODE" -v b="$BASE" -v c="$COIN" \
+                 '{ sub(/\.js$/, "", $2) } ($1==m || $1=="*") && $2==b && ($3==c || $3=="*") { f=1 } END { exit f ? 0 : 1 }'; then
+              continue
+            fi
+            [ -f "$BF" ] || echo "# هر خط: mode  strategy  COIN — برای اجرای دوباره، خط را پاک کن." > "$BF"
+            echo "$MODE  $BASE  $COIN  # خروجی ناقص - $(date -u +%F)" >> "$BF"
+            ADDED=$((ADDED+1))
+            echo "🚫 $MODE | $BASE | $COIN مسدود شد (خروجی ناقص)."
+          done < <(sed -nE 's#^❌ \[chunk-output-[0-9]+\] ([A-Z0-9]+)/(.+)/[0-9]+ .*غایب.*#\1|\2#p' /tmp/verify.log | sort -u)
+          echo "n_blocked=$ADDED" >> "$GITHUB_OUTPUT"
+          [ "$ADDED" -gt 0 ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "actions@github.com"
+          git add "$BF"
+          git commit -m "blocked_single_coin: block $ADDED incomplete unit(s) (run ${{ github.run_id }})"
+          for attempt in $(seq 1 20); do
+            if git pull --rebase && git push; then exit 0; fi
+            sleep $(( (RANDOM % 5) + 2 ))
+          done
+          echo "❌ push فایل مسدودی ناموفق ماند"; exit 1
 
       - name: آپلود به مخزن سوم (clone یک‌باره + push با retry)
         id: upload
@@ -993,6 +1038,8 @@ jobs:
           VERIFIED: ${{ needs.finalize.outputs.verified }}
           DONE_COUNT: ${{ needs.finalize.outputs.done_count }}
           NODATA_COUNT: ${{ needs.finalize.outputs.nodata_count }}
+          BLOCKED_ERRORS: ${{ needs.finalize.outputs.blocked_errors }}
+          BLOCKED_MISSING: ${{ needs.finalize.outputs.blocked_missing }}
           ONLY_COINS: ${{ github.event.inputs.only_coins }}
           ONLY_STRATEGIES: ${{ github.event.inputs.only_strategies }}
           MAX_JOBS: ${{ github.event.inputs.max_jobs_per_run }}
@@ -1004,7 +1051,7 @@ jobs:
           # پیشرفت = finalize موفق بوده و حداقل یک چانک تأیید، یک job کامل، یا یک ارزِ بدون دیتا از صف حذف شده
           PROGRESS=false
           if [ "$FINALIZE_RESULT" = "success" ]; then
-            if [ "${VERIFIED:-0}" -gt 0 ] || [ "${DONE_COUNT:-0}" -gt 0 ] || [ "${NODATA_COUNT:-0}" -gt 0 ]; then PROGRESS=true; fi
+            if [ "${VERIFIED:-0}" -gt 0 ] || [ "${DONE_COUNT:-0}" -gt 0 ] || [ "${NODATA_COUNT:-0}" -gt 0 ] || [ "${BLOCKED_ERRORS:-0}" -gt 0 ] || [ "${BLOCKED_MISSING:-0}" -gt 0 ]; then PROGRESS=true; fi
           fi
           echo "📈 پیشرفت این اجرا: $PROGRESS (finalize=$FINALIZE_RESULT، چانک تأییدشده=${VERIFIED:-0}، job کامل=${DONE_COUNT:-0}، ارز بدون دیتا=${NODATA_COUNT:-0})"
 
