@@ -388,6 +388,12 @@ def cmd_verify():
         if missing:
             print(f'❌ {tag} {missing} خروجی غایب است؛ چانک نادیده گرفته شد.'); skipped += 1; continue
 
+        # فایل رمزشده‌ی سالم: ۱۶ بایت IV + مضربی از ۱۶ (خالی یا بریده = دوباره اجرا شود)
+        encs = [os.path.join(res, f'{key}_{tf}', fn, 'results.enc') for fn in m['fileNames'] for tf in labels]
+        broken = sum(1 for p in encs if os.path.getsize(p) < 32 or os.path.getsize(p) % 16)
+        if broken:
+            print(f'❌ {tag} {broken} خروجی خالی یا بریده است؛ چانک نادیده گرفته شد.'); skipped += 1; continue
+
         print(f'✅ {tag} تأیید شد.')
         # فقط خروجی‌های همین چانک؛ هر پوشه‌ی اضافه (نتایج قدیمی/کوین دیگر) وارد مخزن سوم نمی‌شود
         for tf in labels:
