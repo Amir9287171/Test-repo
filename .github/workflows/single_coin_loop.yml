@@ -380,7 +380,7 @@ jobs:
                       sl_source = 'stopLoss_close_formula';
                     }
                   }
-                  if (stop_loss === null) { console.error('__NO_STOP_LOSS_INITIAL__'); process.exit(1); }
+                  if (stop_loss === null) { console.log('حد ضرر ثابت ندارد -> stop_loss_initial = null'); }
                   console.log('منبع stop_loss_initial: ' + sl_source);
                   console.log('stop_loss_initial از .js خوانده شد: ' + stop_loss);
                   let max_move = move_percents.length ? move_percents[move_percents.length-1] : null;
@@ -391,7 +391,7 @@ jobs:
                 set -e
 
                 if [ $JS_META_EXIT -ne 0 ]; then
-                  echo "   ❌ نه stopLossInitial و نه فرمول stopLoss: close * عدد در فایل ${JS_FILE} یافت نشد."
+                  echo "   ❌ استخراج متادیتا از فایل ${JS_FILE} ناموفق بود."
                   echo "   📝 $BASE_STRAT در فهرست افزوده‌های این چانک ثبت می‌شود و رد می‌شود (بدون fail شدن pipeline)."
                   add_missing_metadata "$BASE_STRAT"
                   rm -rf "/tmp/agg_${K}"
@@ -414,7 +414,7 @@ jobs:
               if [ "$METADATA_SUCCESS" = false ]; then
                 echo "   ℹ️ فایل ${JS_FILE} یافت نشد → بازگشت به fallback (1.json)."
                 if [ -f "$META_FILE" ]; then
-                  HAS_SL=$(jq 'has("stop_loss_initial") and .stop_loss_initial != null' "$META_FILE")
+                  HAS_SL=$(jq 'has("stop_loss_initial")' "$META_FILE")
                   if [ "$HAS_SL" != "true" ]; then
                     echo "   ❌ stop_loss_initial در فایل ${META_FILE} یافت نشد."
                     echo "   📝 $BASE_STRAT در فهرست افزوده‌های این چانک ثبت می‌شود و رد می‌شود."
@@ -441,10 +441,7 @@ jobs:
               MOVE_PERCENTS=$(jq -c '.move_percents // []' "/tmp/agg_${K}/1.json")
               STOP_LOSS=$(jq '.stop_loss_initial' "/tmp/agg_${K}/1.json")
               if [ "$STOP_LOSS" = "null" ]; then
-                echo "   ❌ stop_loss_initial اجباری است و در متادیتای نهایی یافت نشد."
-                add_missing_metadata "$BASE_STRAT"
-                rm -rf "/tmp/agg_${K}"
-                continue
+                echo "   ℹ️ stop_loss_initial = null (استراتژی حد ضرر ثابت ندارد)."
               fi
               MAX_MOVE=$(jq '.max_move_percent // (if .move_percents then .move_percents[-1] else null end)' "/tmp/agg_${K}/1.json")
 
