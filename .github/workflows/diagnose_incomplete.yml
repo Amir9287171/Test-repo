@@ -1,0 +1,29 @@
+name: Diagnose Incomplete
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: تشخیص
+        env:
+          GH_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
+          THIRD_REPO: ${{ secrets.THIRD_REPO }}
+          RESULTS_PASSWORD: ${{ secrets.RESULTS_PASSWORD || secrets.DATA_PASSWORD }}
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse "https://x-access-token:${GH_TOKEN}@github.com/${THIRD_REPO}.git" /tmp/third
+          cd /tmp/third
+          git sparse-checkout set single_coin_aggregated
+          F=single_coin_aggregated/incomplete_files.flag
+          [ -s "$F" ] || { echo "فهرست incomplete خالی است."; exit 0; }
+          tr -d '\r' < "$F" | sed '/^$/d;s|^|single_coin_backtest_results/|' | git sparse-checkout add --stdin
+          node "$GITHUB_WORKSPACE/.github/scripts/diagnose_incomplete.js" /tmp/third
