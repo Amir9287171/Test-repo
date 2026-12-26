@@ -1,0 +1,34 @@
+name: Clean Single Coin Results
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "واقعاً حذف کن (خاموش = فقط گزارش)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: clean-single-coin
+  cancel-in-progress: false
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: پاک‌سازی
+        env:
+          GH_TOKEN: ${{ secrets.CROSS_REPO_TOKEN }}
+          THIRD_REPO: ${{ secrets.THIRD_REPO }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          SCRIPT="$GITHUB_WORKSPACE/.github/scripts/clean_foreign_results.py"
+          git clone --depth 1 --filter=blob:none --no-checkout "https://x-access-token:${GH_TOKEN}@github.com/${THIRD_REPO}.git" /tmp/third
+          cd /tmp/third
+          git config user.name "github-actions[bot]"
+          git config user.email "actions@github.com"
+          python3 "$SCRIPT"
