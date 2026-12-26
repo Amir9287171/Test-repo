@@ -389,8 +389,11 @@ def cmd_verify():
             print(f'❌ {tag} {missing} خروجی غایب است؛ چانک نادیده گرفته شد.'); skipped += 1; continue
 
         print(f'✅ {tag} تأیید شد.')
-        shutil.copytree(res, f'/tmp/stage/{co}', dirs_exist_ok=True,
-                        ignore=shutil.ignore_patterns('.manifest_*', '.chunk_ok'))
+        # فقط خروجی‌های همین چانک؛ هر پوشه‌ی اضافه (نتایج قدیمی/کوین دیگر) وارد مخزن سوم نمی‌شود
+        for tf in labels:
+            for fn in m['fileNames']:
+                shutil.copytree(os.path.join(res, f'{key}_{tf}', fn), f'/tmp/stage/{co}/{key}_{tf}/{fn}',
+                                dirs_exist_ok=True)
         mdir = f'/tmp/stage_chunks/{co}/{key}'
         os.makedirs(mdir, exist_ok=True)
         with open(f'{mdir}/{start}.json', 'w', encoding='utf-8') as f:
