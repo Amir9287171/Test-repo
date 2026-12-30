@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Choose download/pack or permanently purge the 24 coin histories
+        description: Choose download/pack or permanently purge the 85 coin histories
         required: true
         type: choice
         options:
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        symbol: [XRPUSDT, HBARUSDT, ALGOUSDT, XLMUSDT, LTCUSDT, SOLUSDT, AVAXUSDT, APTUSDT, SUIUSDT, SEIUSDT, LINKUSDT, DOTUSDT, ATOMUSDT, GRTUSDT, ARUSDT, DOGEUSDT, SHIBUSDT, PEPEUSDT, WIFUSDT, BONKUSDT, BNBUSDT, CROUSDT, BTCUSDT, PAXGUSDT]
+        symbol: [BTCUSDT, ETHUSDT, BNBUSDT, XRPUSDT, SOLUSDT, TRXUSDT, DOGEUSDT, ADAUSDT, SHIBUSDT, AVAXUSDT, DOTUSDT, LINKUSDT, LTCUSDT, BCHUSDT, XLMUSDT, ATOMUSDT, UNIUSDT, ETCUSDT, FILUSDT, APTUSDT, ARBUSDT, OPUSDT, NEARUSDT, ICPUSDT, INJUSDT, SUIUSDT, SEIUSDT, TIAUSDT, STXUSDT, IMXUSDT, FETUSDT, GRTUSDT, ALGOUSDT, HBARUSDT, VETUSDT, ARUSDT, PEPEUSDT, WIFUSDT, BONKUSDT, FLOKIUSDT, JUPUSDT, PYTHUSDT, WLDUSDT, ENAUSDT, ETHFIUSDT, EIGENUSDT, ONDOUSDT, AAVEUSDT, SNXUSDT, CRVUSDT, LDOUSDT, COMPUSDT, ZECUSDT, DASHUSDT, PAXGUSDT, ZILUSDT, CHZUSDT, ENJUSDT, MANAUSDT, SANDUSDT, AXSUSDT, GALAUSDT, APEUSDT, SUSHIUSDT, YFIUSDT, RUNEUSDT, KSMUSDT, CELOUSDT, BATUSDT, QTUMUSDT, IOTAUSDT, NEOUSDT, ONTUSDT, ZRXUSDT, ANKRUSDT, SKLUSDT, BANDUSDT, KAVAUSDT, RLCUSDT, MASKUSDT, DYDXUSDT, GMXUSDT, PENDLEUSDT, JOEUSDT, CAKEUSDT]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,7 +46,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependency
-        run: python -m pip install --upgrade requests
+        run: python -m pip install --upgrade requests numpy
 
       - name: Download and compress ${{ matrix.symbol }}
         run: python download_and_pack.py ${{ matrix.symbol }}
@@ -70,7 +70,7 @@ jobs:
           fi
           git commit -m "Update $SYMBOL coin history"
           # Many matrix jobs push to the same branch: retry with rebase and jitter.
-          for i in $(seq 1 10); do
+          for i in $(seq 1 40); do
             if git pull --rebase origin main && git push origin HEAD:main; then
               exit 0
             fi
@@ -99,7 +99,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Remove history of ONLY the 24 configured coin folders
+      - name: Remove history of ONLY the 85 configured coin folders
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPOSITORY: ${{ github.repository }}
@@ -109,10 +109,96 @@ jobs:
           python -m pip install --user git-filter-repo
 
           # Explicit allowlist: do not remove coin_data as a whole.
-          git filter-repo             --path coin_data/XRPUSDT/             --path coin_data/HBARUSDT/             --path coin_data/ALGOUSDT/             --path coin_data/XLMUSDT/             --path coin_data/LTCUSDT/             --path coin_data/SOLUSDT/             --path coin_data/AVAXUSDT/             --path coin_data/APTUSDT/             --path coin_data/SUIUSDT/             --path coin_data/SEIUSDT/             --path coin_data/LINKUSDT/             --path coin_data/DOTUSDT/             --path coin_data/ATOMUSDT/             --path coin_data/GRTUSDT/             --path coin_data/ARUSDT/             --path coin_data/DOGEUSDT/             --path coin_data/SHIBUSDT/             --path coin_data/PEPEUSDT/             --path coin_data/WIFUSDT/             --path coin_data/BONKUSDT/             --path coin_data/BNBUSDT/             --path coin_data/CROUSDT/             --path coin_data/BTCUSDT/             --path coin_data/PAXGUSDT/             --invert-paths --force
+          git filter-repo \
+            --path coin_data/BTCUSDT/ \
+            --path coin_data/ETHUSDT/ \
+            --path coin_data/BNBUSDT/ \
+            --path coin_data/XRPUSDT/ \
+            --path coin_data/SOLUSDT/ \
+            --path coin_data/TRXUSDT/ \
+            --path coin_data/DOGEUSDT/ \
+            --path coin_data/ADAUSDT/ \
+            --path coin_data/SHIBUSDT/ \
+            --path coin_data/AVAXUSDT/ \
+            --path coin_data/DOTUSDT/ \
+            --path coin_data/LINKUSDT/ \
+            --path coin_data/LTCUSDT/ \
+            --path coin_data/BCHUSDT/ \
+            --path coin_data/XLMUSDT/ \
+            --path coin_data/ATOMUSDT/ \
+            --path coin_data/UNIUSDT/ \
+            --path coin_data/ETCUSDT/ \
+            --path coin_data/FILUSDT/ \
+            --path coin_data/APTUSDT/ \
+            --path coin_data/ARBUSDT/ \
+            --path coin_data/OPUSDT/ \
+            --path coin_data/NEARUSDT/ \
+            --path coin_data/ICPUSDT/ \
+            --path coin_data/INJUSDT/ \
+            --path coin_data/SUIUSDT/ \
+            --path coin_data/SEIUSDT/ \
+            --path coin_data/TIAUSDT/ \
+            --path coin_data/STXUSDT/ \
+            --path coin_data/IMXUSDT/ \
+            --path coin_data/FETUSDT/ \
+            --path coin_data/GRTUSDT/ \
+            --path coin_data/ALGOUSDT/ \
+            --path coin_data/HBARUSDT/ \
+            --path coin_data/VETUSDT/ \
+            --path coin_data/ARUSDT/ \
+            --path coin_data/PEPEUSDT/ \
+            --path coin_data/WIFUSDT/ \
+            --path coin_data/BONKUSDT/ \
+            --path coin_data/FLOKIUSDT/ \
+            --path coin_data/JUPUSDT/ \
+            --path coin_data/PYTHUSDT/ \
+            --path coin_data/WLDUSDT/ \
+            --path coin_data/ENAUSDT/ \
+            --path coin_data/ETHFIUSDT/ \
+            --path coin_data/EIGENUSDT/ \
+            --path coin_data/ONDOUSDT/ \
+            --path coin_data/AAVEUSDT/ \
+            --path coin_data/SNXUSDT/ \
+            --path coin_data/CRVUSDT/ \
+            --path coin_data/LDOUSDT/ \
+            --path coin_data/COMPUSDT/ \
+            --path coin_data/ZECUSDT/ \
+            --path coin_data/DASHUSDT/ \
+            --path coin_data/PAXGUSDT/ \
+            --path coin_data/ZILUSDT/ \
+            --path coin_data/CHZUSDT/ \
+            --path coin_data/ENJUSDT/ \
+            --path coin_data/MANAUSDT/ \
+            --path coin_data/SANDUSDT/ \
+            --path coin_data/AXSUSDT/ \
+            --path coin_data/GALAUSDT/ \
+            --path coin_data/APEUSDT/ \
+            --path coin_data/SUSHIUSDT/ \
+            --path coin_data/YFIUSDT/ \
+            --path coin_data/RUNEUSDT/ \
+            --path coin_data/KSMUSDT/ \
+            --path coin_data/CELOUSDT/ \
+            --path coin_data/BATUSDT/ \
+            --path coin_data/QTUMUSDT/ \
+            --path coin_data/IOTAUSDT/ \
+            --path coin_data/NEOUSDT/ \
+            --path coin_data/ONTUSDT/ \
+            --path coin_data/ZRXUSDT/ \
+            --path coin_data/ANKRUSDT/ \
+            --path coin_data/SKLUSDT/ \
+            --path coin_data/BANDUSDT/ \
+            --path coin_data/KAVAUSDT/ \
+            --path coin_data/RLCUSDT/ \
+            --path coin_data/MASKUSDT/ \
+            --path coin_data/DYDXUSDT/ \
+            --path coin_data/GMXUSDT/ \
+            --path coin_data/PENDLEUSDT/ \
+            --path coin_data/JOEUSDT/ \
+            --path coin_data/CAKEUSDT/ \
+            --invert-paths --force
 
           # Restore remote and rewrite all branches/tags with only those
-          # 24 folder histories removed. Every other repository path is retained.
+          # 85 folder histories removed. Every other repository path is retained.
           git remote add origin "https://x-access-token:${GH_TOKEN}@${GH_SERVER_URL#https://}/${GH_REPOSITORY}.git"
           git push --force origin --all
           git push --force origin --tags
