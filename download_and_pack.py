@@ -1,187 +1,300 @@
 #!/usr/bin/env python3
-"""Download Binance Spot 1-minute klines for ONE coin and pack it into one archive.
+"""Download Binance Spot 1m klines and store them as a lossless columnar xz file.
 
-Usage:
-    python download_and_pack.py BTCUSDT        # one coin (used by the CI matrix)
-    python download_and_pack.py                # all coins sequentially (local use)
+    python download_and_pack.py BTCUSDT            # download + pack one coin
+    python download_and_pack.py                    # all coins
+    python download_and_pack.py unpack BTCUSDT     # rebuild the original CSVs in restored/
+    python download_and_pack.py compare BTCUSDT    # size vs. plain tar.xz
 
-Output (per coin, a single xz stream with maximum compression):
-    coin_data/<SYMBOL>/<SYMBOL>.tar.xz                  if size <= 90 MiB
-    coin_data/<SYMBOL>/<SYMBOL>.tar.xz.part001, 002...  if larger (raw byte split)
-
-Rebuild the full archive from parts:
-    cat coin_data/BTCUSDT/BTCUSDT.tar.xz.part* > BTCUSDT.tar.xz
-or extract directly:
-    cat coin_data/BTCUSDT/BTCUSDT.tar.xz.part* | tar -xJ
+Output: coin_data/<SYMBOL>/<SYMBOL>.kc.xz  (or .part001, .part002 ... if > 90 MiB)
 """
 from __future__ import annotations
 
 import datetime as dt
 import io
+import json
 import lzma
 import os
 import pathlib
+import struct
 import sys
 import tarfile
 import time
 import zipfile
 
-import requests
+import numpy as np
 
 SYMBOLS = [
-    "XRPUSDT", "HBARUSDT", "ALGOUSDT", "XLMUSDT", "LTCUSDT",
-    "SOLUSDT", "AVAXUSDT", "APTUSDT", "SUIUSDT", "SEIUSDT",
-    "LINKUSDT", "DOTUSDT", "ATOMUSDT", "GRTUSDT", "ARUSDT",
-    "DOGEUSDT", "SHIBUSDT", "PEPEUSDT", "WIFUSDT", "BONKUSDT",
-    "BNBUSDT", "CROUSDT", "BTCUSDT", "PAXGUSDT",
+    "BTCUSDT", "ETHUSDT", "BNBUSDT", "XRPUSDT", "SOLUSDT",
+    "TRXUSDT", "DOGEUSDT", "ADAUSDT", "SHIBUSDT", "AVAXUSDT",
+    "DOTUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT", "XLMUSDT",
+    "ATOMUSDT", "UNIUSDT", "ETCUSDT", "FILUSDT", "APTUSDT",
+    "ARBUSDT", "OPUSDT", "NEARUSDT", "ICPUSDT", "INJUSDT",
+    "SUIUSDT", "SEIUSDT", "TIAUSDT", "STXUSDT", "IMXUSDT",
+    "FETUSDT", "GRTUSDT", "ALGOUSDT", "HBARUSDT", "VETUSDT",
+    "ARUSDT", "PEPEUSDT", "WIFUSDT", "BONKUSDT", "FLOKIUSDT",
+    "JUPUSDT", "PYTHUSDT", "WLDUSDT", "ENAUSDT", "ETHFIUSDT",
+    "EIGENUSDT", "ONDOUSDT", "AAVEUSDT", "SNXUSDT", "CRVUSDT",
+    "LDOUSDT", "COMPUSDT", "ZECUSDT", "DASHUSDT", "PAXGUSDT",
+    "ZILUSDT", "CHZUSDT", "ENJUSDT", "MANAUSDT", "SANDUSDT",
+    "AXSUSDT", "GALAUSDT", "APEUSDT", "SUSHIUSDT", "YFIUSDT",
+    "RUNEUSDT", "KSMUSDT", "CELOUSDT", "BATUSDT", "QTUMUSDT",
+    "IOTAUSDT", "NEOUSDT", "ONTUSDT", "ZRXUSDT", "ANKRUSDT",
+    "SKLUSDT", "BANDUSDT", "KAVAUSDT", "RLCUSDT", "MASKUSDT",
+    "DYDXUSDT", "GMXUSDT", "PENDLEUSDT", "JOEUSDT", "CAKEUSDT",
 ]
 INTERVAL = "1m"
 START_YEAR = 2017
 BASE_URL = "https://data.binance.vision/data/spot"
 OUTPUT_DIR = pathlib.Path("coin_data")
-MAX_PART_BYTES = 90 * 1024 * 1024  # safely under GitHub's 100 MB hard limit
-# Maximum xz compression: preset 9 + extreme, 128 MiB dictionary.
+MAX_PART_BYTES = 90 * 1024 * 1024
 XZ_FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME,
-               "dict_size": 128 * 1024 * 1024}]
-
-SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "coin-data-archive/3.0"})
+               "dict_size": 128 * 1024 * 1024, "pb": 0}]
+PRICE = (1, 2, 3, 4)
 
 
-def month_iter(start_year: int, end_date: dt.date):
-    year, month = start_year, 1
-    while (year, month) < (end_date.year, end_date.month):
-        yield year, month
-        month += 1
-        if month == 13:
-            year, month = year + 1, 1
+# ---------------------------------------------------------------- codec
+def predict(a, b, factor):
+    return np.rint(a.astype(np.float64) * b.astype(np.float64) * factor).astype(np.int64)
 
 
+def transform(c, meta, inverse):
+    """Turn raw integer columns into small residuals, or back again."""
+    scale = [10.0 ** (z - d) for d, z in meta]
+    q_factor = scale[5] * scale[4] / scale[7]
+    t_factor = scale[9] / scale[10] * scale[7]
+    out = [None] * 12
+
+    def taker_pred(vol, quote, base):
+        ratio = np.divide(quote.astype(np.float64), vol.astype(np.float64),
+                          out=np.zeros(len(vol)), where=vol != 0)
+        return np.rint(base * ratio * t_factor).astype(np.int64)
+
+    if not inverse:
+        o, h, l, cl = (c[i] for i in PRICE)
+        out[0] = np.diff(np.diff(c[0], prepend=0), prepend=0)
+        out[6] = np.diff(c[6] - c[0], prepend=0)
+        out[1] = o - np.concatenate(([0], cl[:-1]))
+        out[4] = cl - o
+        out[2] = h - np.maximum(o, cl)
+        out[3] = np.minimum(o, cl) - l
+        out[5], out[8], out[9], out[11] = c[5], c[8], c[9], np.diff(c[11], prepend=0)
+        out[7] = c[7] - predict(c[5], cl, q_factor)
+        out[10] = c[10] - taker_pred(c[5], c[7], c[9])
+    else:
+        out[0] = np.cumsum(np.cumsum(c[0]))
+        out[6] = np.cumsum(c[6]) + out[0]
+        out[4] = np.cumsum(c[1] + c[4])          # close = sum of all moves
+        out[1] = out[4] - c[4]
+        out[2] = c[2] + np.maximum(out[1], out[4])
+        out[3] = np.minimum(out[1], out[4]) - c[3]
+        out[5], out[8], out[9], out[11] = c[5], c[8], c[9], np.cumsum(c[11])
+        out[7] = c[7] + predict(out[5], out[4], q_factor)
+        out[10] = c[10] + taker_pred(out[5], out[7], out[9])
+    return out
+
+
+def pack_column(x):
+    z = ((x << 1) ^ (x >> 63)).view(np.uint64)   # zigzag
+    top = int(z.max())
+    w = 1 if top < 2**8 else 2 if top < 2**16 else 4 if top < 2**32 else 8
+    # byte shuffle: all low bytes together, then the next ones ...
+    return w, z.astype(f"<u{w}").view(np.uint8).reshape(-1, w).T.tobytes()
+
+
+def unpack_column(buf, n, w):
+    z = np.frombuffer(buf, np.uint8).reshape(w, n).T.tobytes()
+    z = np.frombuffer(z, f"<u{w}").astype(np.uint64)
+    return (z >> np.uint64(1)).view(np.int64) ^ -((z & np.uint64(1)).view(np.int64))
+
+
+def parse_csv(data: bytes):
+    eol = "\r\n" if b"\r\n" in data else "\n"
+    rows = [line.split(",") for line in data.decode("ascii").split(eol) if line]
+    cols = list(zip(*rows, strict=True))
+    if len(cols) != 12:
+        raise ValueError("unexpected column count")
+    decs = [len(col[0].partition(".")[2]) for col in cols]
+    ints = [[int(v.replace(".", "")) for v in col] for col in cols]
+
+    def zeros(values):
+        z = 0
+        while z < 18 and any(values) and all(v % 10 ** (z + 1) == 0 for v in values):
+            z += 1
+        return z
+
+    price_z = min(zeros(ints[i]) for i in PRICE)
+    meta, arrays = [], []
+    for i, col in enumerate(ints):
+        z = price_z if i in PRICE else zeros(col)
+        meta.append((decs[i], z))
+        arrays.append(np.array([v // 10 ** z for v in col], dtype=np.int64))
+    return arrays, meta, eol
+
+
+def format_csv(arrays, meta, eol) -> bytes:
+    cols = []
+    for x, (d, z) in zip(arrays, meta):
+        values = [v * 10 ** z for v in x.tolist()]
+        if d:
+            p = 10 ** d
+            cols.append([f"{v // p}.{v % p:0{d}d}" for v in values])
+        else:
+            cols.append([str(v) for v in values])
+    return "".join(",".join(r) + eol for r in zip(*cols)).encode("ascii")
+
+
+def decode_block(head, body: bytes) -> bytes:
+    if head["raw"]:
+        return body
+    n, pos, cols = head["rows"], 0, []
+    for w in head["widths"]:
+        cols.append(unpack_column(body[pos:pos + n * w], n, w))
+        pos += n * w
+    return format_csv(transform(cols, head["meta"], True), head["meta"], head["eol"])
+
+
+def encode_block(name: str, data: bytes) -> bytes:
+    """One CSV -> header + body. Verified byte for byte; raw copy if it can't be exact."""
+    try:
+        arrays, meta, eol = parse_csv(data)
+        packed = [pack_column(x) for x in transform(arrays, meta, False)]
+        head = {"name": name, "raw": False, "rows": len(arrays[0]), "meta": meta,
+                "eol": eol, "widths": [w for w, _ in packed]}
+        body = b"".join(b for _, b in packed)
+        if decode_block(head, body) != data:
+            raise ValueError("round trip mismatch")
+    except (ValueError, OverflowError) as exc:
+        print(f"  WARNING {name}: stored raw ({exc})", flush=True)
+        head, body = {"name": name, "raw": True}, data
+    head["size"] = len(body)
+    h = json.dumps(head, separators=(",", ":")).encode()
+    return struct.pack("<I", len(h)) + h + body
+
+
+def read_blocks(stream):
+    while prefix := stream.read(4):
+        head = json.loads(stream.read(struct.unpack("<I", prefix)[0]))
+        yield head["name"], decode_block(head, stream.read(head["size"]))
+
+
+# ---------------------------------------------------------------- download
 def fetch_zip(url: str) -> bytes | None:
-    """Return archive bytes; 404 means the archive is not published."""
-    for attempt in range(5):
+    """None only for 404. Any other failure aborts, so no archive gets a silent hole."""
+    import requests
+    error = None
+    for attempt in range(6):
         try:
-            r = SESSION.get(url, timeout=(20, 180))
+            r = requests.get(url, timeout=(20, 180), headers={"User-Agent": "coin-data-archive/4.0"})
             if r.status_code == 404:
                 return None
-            if r.status_code in (418, 429, 500, 502, 503, 504):
-                time.sleep(min(60, 3 * (attempt + 1) ** 2))
-                continue
             r.raise_for_status()
             return r.content
         except requests.RequestException as exc:
-            if attempt == 4:
-                print(f"  ERROR {url}: {exc}", flush=True)
-                return None
+            error = exc
             time.sleep(min(60, 3 * (attempt + 1) ** 2))
-    return None
+    raise RuntimeError(f"download failed: {url}: {error}")
 
 
-def add_archive_to_tar(tar: tarfile.TarFile, data: bytes, arc_prefix: str) -> int:
-    count = 0
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            for info in zf.infolist():
-                if info.is_dir() or not info.filename.lower().endswith(".csv"):
-                    continue
-                payload = zf.read(info)
-                ti = tarfile.TarInfo(f"{arc_prefix}/{pathlib.PurePosixPath(info.filename).name}")
-                ti.size = len(payload)
-                ti.mtime = 0
-                ti.mode = 0o644
-                tar.addfile(ti, io.BytesIO(payload))
-                count += 1
-    except zipfile.BadZipFile:
-        print("  WARNING: invalid ZIP archive; skipped", flush=True)
-    return count
+def csvs(period: str, symbol: str, stamp: str):
+    data = fetch_zip(f"{BASE_URL}/{period}/klines/{symbol}/{INTERVAL}/{symbol}-{INTERVAL}-{stamp}.zip")
+    if data is None:
+        return []
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        return [(f"{stamp}/{pathlib.PurePosixPath(n).name}", zf.read(n))
+                for n in zf.namelist() if n.lower().endswith(".csv")]
 
 
-def fetch_month_or_days(tar, symbol: str, year: int, month: int, today: dt.date,
-                        daily_fallback: bool) -> int:
-    ym = f"{year}-{month:02d}"
-    if (year, month) < (today.year, today.month):
-        data = fetch_zip(f"{BASE_URL}/monthly/klines/{symbol}/{INTERVAL}/{symbol}-{INTERVAL}-{ym}.zip")
-        if data:
-            return add_archive_to_tar(tar, data, ym)
-        if not daily_fallback:
-            return 0
-    # Current month, or a just-finished month whose monthly archive is not yet
-    # published: use daily archives (available up to yesterday).
-    nxt = dt.date(year + (month == 12), (month % 12) + 1, 1)
-    day, end, n = dt.date(year, month, 1), min(nxt, today), 0
-    while day < end:
-        data = fetch_zip(f"{BASE_URL}/daily/klines/{symbol}/{INTERVAL}/{symbol}-{INTERVAL}-{day:%Y-%m-%d}.zip")
-        if data:
-            n += add_archive_to_tar(tar, data, day.strftime("%Y-%m-%d"))
-        day += dt.timedelta(days=1)
-    return n
+def all_csvs(symbol: str, today: dt.date):
+    last_done = (today.replace(day=1) - dt.timedelta(days=1))
+    year, month = START_YEAR, 1
+    while (year, month) <= (today.year, today.month):
+        current = (year, month) == (today.year, today.month)
+        found = [] if current else csvs("monthly", symbol, f"{year}-{month:02d}")
+        if not found and (current or (year, month) == (last_done.year, last_done.month)):
+            day = dt.date(year, month, 1)
+            while day < today and day.month == month:
+                found += csvs("daily", symbol, day.isoformat())
+                day += dt.timedelta(days=1)
+        if found:
+            print(f"  {year}-{month:02d}: {len(found)} CSV", flush=True)
+        yield from found
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
 
 
-def split_file(src: pathlib.Path, dest_prefix: pathlib.Path) -> list[pathlib.Path]:
-    parts: list[pathlib.Path] = []
-    with open(src, "rb") as f:
-        i = 1
-        while True:
-            chunk = f.read(MAX_PART_BYTES)
-            if not chunk:
-                break
-            p = dest_prefix.with_name(f"{dest_prefix.name}.part{i:03d}")
-            p.write_bytes(chunk)
-            parts.append(p)
-            i += 1
-    return parts
+def output_files(symbol: str) -> list[pathlib.Path]:
+    return sorted((OUTPUT_DIR / symbol).glob(f"{symbol}.kc.xz*"))
 
 
 def download_coin(symbol: str, today: dt.date) -> None:
     out = OUTPUT_DIR / symbol
     out.mkdir(parents=True, exist_ok=True)
-    final = out / f"{symbol}.tar.xz"
-    tmp = out / f"{symbol}.tar.xz.tmp"
-    last_done = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
-
-    csv_count = 0
-    # Write to a temp file first so an interrupted run never damages a good archive.
-    with lzma.LZMAFile(tmp, mode="wb", format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64,
-                       filters=XZ_FILTERS) as xz, \
-            tarfile.open(fileobj=xz, mode="w") as tar:
-        for year, month in month_iter(START_YEAR, today):
-            n = fetch_month_or_days(tar, symbol, year, month, today, (year, month) == last_done)
-            csv_count += n
-            if n:
-                print(f"  {year}-{month:02d}: {n} CSV", flush=True)
-        n = fetch_month_or_days(tar, symbol, today.year, today.month, today, False)
-        csv_count += n
-        if n:
-            print(f"  {today:%Y-%m} (daily): {n} CSV", flush=True)
-
-    if csv_count == 0:
-        tmp.unlink(missing_ok=True)
-        print(f"{symbol}: no published CSV archives found; nothing written.")
+    tmp = out / f"{symbol}.tmp"
+    count = 0
+    with lzma.open(tmp, "wb", format=lzma.FORMAT_XZ, filters=XZ_FILTERS) as xz:
+        for name, data in all_csvs(symbol, today):
+            xz.write(encode_block(name, data))
+            count += 1
+    if not count:
+        tmp.unlink()
+        print(f"{symbol}: nothing published")
         return
-
+    # remove previous output, including the old tar.xz format
+    for old in output_files(symbol) + list(out.glob(f"{symbol}.tar.xz*")):
+        if old != tmp:
+            old.unlink()
     size = tmp.stat().st_size
-    # Remove any previous output for this coin (old single file or old parts).
-    for old in list(out.glob(f"{symbol}.tar.xz")) + list(out.glob(f"{symbol}.tar.xz.part*")):
-        old.unlink()
+    final = out / f"{symbol}.kc.xz"
     if size <= MAX_PART_BYTES:
         os.replace(tmp, final)
-        print(f"{symbol}: {csv_count} CSV -> {final.name} ({size:,} bytes)")
     else:
-        parts = split_file(tmp, final)
+        with open(tmp, "rb") as f:
+            i = 1
+            while chunk := f.read(MAX_PART_BYTES):
+                final.with_name(f"{final.name}.part{i:03d}").write_bytes(chunk)
+                i += 1
         tmp.unlink()
-        print(f"{symbol}: {csv_count} CSV -> {len(parts)} parts, total {size:,} bytes")
+    print(f"{symbol}: {count} CSV, {size:,} bytes")
 
-    oversize = [p for p in out.iterdir() if p.stat().st_size > 99 * 1024 * 1024]
-    if oversize:
-        raise SystemExit(f"Files over GitHub limit: {oversize}")
+
+def load(symbol: str):
+    """Yield (name, original_csv_bytes) from the stored files."""
+    parts = output_files(symbol)
+    if not parts:
+        raise SystemExit(f"no packed data for {symbol}")
+    joined = io.BytesIO(b"".join(p.read_bytes() for p in parts))
+    with lzma.open(joined) as xz:
+        yield from read_blocks(xz)
+
+
+def unpack(symbol: str) -> None:
+    for name, data in load(symbol):
+        path = pathlib.Path("restored") / symbol / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    print(f"restored/{symbol}")
+
+
+def compare(symbol: str) -> None:
+    buf = io.BytesIO()
+    with lzma.open(buf, "wb", filters=XZ_FILTERS) as xz, tarfile.open(fileobj=xz, mode="w") as tar:
+        for name, data in load(symbol):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    old, new = len(buf.getvalue()), sum(p.stat().st_size for p in output_files(symbol))
+    print(f"tar.xz: {old:,}  columnar: {new:,}  ratio: {old / new:.2f}x")
 
 
 def main() -> None:
+    args = sys.argv[1:]
+    if args and args[0] in ("unpack", "compare"):
+        for s in args[1:]:
+            (unpack if args[0] == "unpack" else compare)(s.upper())
+        return
     today = dt.datetime.now(dt.timezone.utc).date()
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    symbols = [s.upper() for s in sys.argv[1:]] or SYMBOLS
-    for index, symbol in enumerate(symbols, start=1):
-        print(f"\n[{index}/{len(symbols)}] {symbol}", flush=True)
+    for symbol in [s.upper() for s in args] or SYMBOLS:
+        print(symbol, flush=True)
         download_coin(symbol, today)
 
 
