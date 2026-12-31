@@ -49,7 +49,26 @@ jobs:
         run: python -m pip install --upgrade requests numpy
 
       - name: Download and compress ${{ matrix.symbol }}
-        run: python download_and_pack.py ${{ matrix.symbol }}
+        env:
+          SYMBOL: ${{ matrix.symbol }}
+        run: |
+          # Skip only if the stored archive exists AND really belongs to this coin.
+          if python - <<'PY'
+          import io, json, lzma, os, pathlib, struct, sys
+          s = os.environ["SYMBOL"]
+          parts = sorted(pathlib.Path("coin_data", s).glob(s + ".kc.xz*"))
+          if not parts:
+              sys.exit(1)
+          with lzma.open(io.BytesIO(b"".join(p.read_bytes() for p in parts))) as f:
+              name = json.loads(f.read(struct.unpack("<I", f.read(4))[0]))["name"]
+          print("Stored archive starts with", name)
+          sys.exit(0 if name.split("/")[-1].startswith(s + "-") else 1)
+          PY
+          then
+            echo "$SYMBOL already downloaded, skipping."
+          else
+            python download_and_pack.py "$SYMBOL"
+          fi
 
       - name: Commit compressed archive
         if: always()
@@ -71,9 +90,11 @@ jobs:
           git commit -m "Update $SYMBOL coin history"
           # Many matrix jobs push to the same branch: retry with rebase and jitter.
           for i in $(seq 1 40); do
-            if git pull --rebase origin main && git push origin HEAD:main; then
+            # No rename detection: similar archives of different coins look like renames to git.
+            if git -c merge.renames=false -c merge.directoryRenames=false pull --rebase origin main && git push origin HEAD:main; then
               exit 0
             fi
+            git rebase --abort 2>/dev/null || true
             sleep $((RANDOM % 20 + 5))
           done
           echo "Push failed after retries"
