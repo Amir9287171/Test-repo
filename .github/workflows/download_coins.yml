@@ -197,5 +197,17 @@ jobs:
           # Restore remote and rewrite all branches/tags with only those
           # 85 folder histories removed. Every other repository path is retained.
           git remote add origin "https://x-access-token:${GH_TOKEN}@${GH_SERVER_URL#https://}/${GH_REPOSITORY}.git"
-          git push --force origin --all
-          git push --force origin --tags
+          # One huge push fails with HTTP 500, so upload in small batches.
+          retry() { for n in 1 2 3 4 5; do "$@" && return 0; sleep $((n * 20)); done; return 1; }
+          TMP=refs/heads/purge-upload-tmp
+          for branch in $(git for-each-ref --format='%(refname:short)' refs/heads); do
+            commits=$(git rev-list --reverse --first-parent "$branch" | awk 'NR % 500 == 0')
+            for c in $commits; do
+              echo "Uploading $branch up to $c"
+              retry git push --force origin "$c:$TMP"
+              sleep 10  # stay under 6 pushes per minute
+            done
+            retry git push --force origin "refs/heads/$branch:refs/heads/$branch"
+          done
+          retry git push --force origin --tags
+          git push origin --delete "$TMP" || true
