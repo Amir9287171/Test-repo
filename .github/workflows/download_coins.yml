@@ -97,7 +97,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Remove history of ONLY the 85 configured coin folders
         env:
@@ -106,10 +105,8 @@ jobs:
           GH_SERVER_URL: ${{ github.server_url }}
         run: |
           set -euo pipefail
-          python -m pip install --user git-filter-repo
-
           # Explicit allowlist: do not remove coin_data as a whole.
-          git filter-repo \
+          pipx run git-filter-repo \
             --path coin_data/BTCUSDT/ \
             --path coin_data/ETHUSDT/ \
             --path coin_data/BNBUSDT/ \
